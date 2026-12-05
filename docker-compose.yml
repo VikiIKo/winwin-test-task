@@ -1,0 +1,53 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: winwin-postgres
+    environment:
+      POSTGRES_DB: winwin_db
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres_password
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d winwin_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  data-api:
+    build:
+      context: ./data-api
+      dockerfile: Dockerfile
+    container_name: winwin-data-api
+    environment:
+      SERVER_PORT: 8081
+      INTERNAL_TOKEN: super-secret-internal-token
+    ports:
+      - "8081:8081"
+
+  auth-api:
+    build:
+      context: ./auth-api
+      dockerfile: Dockerfile
+    container_name: winwin-auth-api
+    depends_on:
+      postgres:
+        condition: service_healthy
+      data-api:
+        condition: service_started
+    environment:
+      SERVER_PORT: 8080
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/winwin_db
+      SPRING_DATASOURCE_USERNAME: postgres
+      SPRING_DATASOURCE_PASSWORD: postgres_password
+      SPRING_JPA_HIBERNATE_DDL_AUTO: update
+      JWT_SECRET: my-super-secret-jwt-key-that-is-at-least-32-chars-long
+      INTERNAL_TOKEN: super-secret-internal-token
+      DATA_API_URL: http://data-api:8081
+    ports:
+      - "8080:8080"
+
+volumes:
+  postgres_data:
